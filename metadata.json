@@ -1,0 +1,6 @@
+{
+  "name": "RideMesh",
+  "description": "Hong Kong & Global Mobility Meta-Aggregator POC comparing licensed taxi fleets and private ride-hailing providers with geofenced availability, asymmetric toll math, and dual-mode booking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,226 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ============================================================
+   RideMesh Multi-Scheme + Dual-Theme Design Token System
+   Supports 4 selectable schemes × Light & Dark modes
+   ============================================================ */
+
+:root {
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Light Mode Neutrals (Cool crisp slate <4% saturation) */
+  --bg-studio: #eef1f5;
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --bg-elevated: #ffffff;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --border-subtle: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.16);
+
+  /* Map Palette (Light) */
+  --map-land: #f3f6f9;
+  --map-water: #dbeafe;
+  --map-park: #dcfce7;
+  --map-road-minor: #e2e8f0;
+  --map-road-major: #cbd5e1;
+  --map-label: #475569;
+
+  /* Default Scheme: Cobalt Transit */
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --accent-border: rgba(37, 99, 235, 0.28);
+  --accent-fg: #ffffff;
+  --route-stroke: #2563eb;
+}
+
+.dark {
+  /* Dark Mode Neutrals (Deep obsidian slate) */
+  --bg-studio: #060911;
+  --bg-canvas: #0b1120;
+  --bg-surface: #111827;
+  --bg-subtle: #1e293b;
+  --bg-elevated: #172033;
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --border-subtle: rgba(148, 163, 184, 0.14);
+  --border-strong: rgba(148, 163, 184, 0.25);
+
+  /* Map Palette (Dark) */
+  --map-land: #0f172a;
+  --map-water: #172554;
+  --map-park: #064e3b;
+  --map-road-minor: #1e293b;
+  --map-road-major: #334155;
+  --map-label: #94a3b8;
+
+  /* Dark Cobalt Transit */
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --accent-border: rgba(96, 165, 250, 0.35);
+  --accent-fg: #ffffff;
+  --route-stroke: #60a5fa;
+}
+
+/* Scheme 2: Harbour Emerald */
+[data-scheme="emerald"] {
+  --accent: #059669;
+  --accent-hover: #047857;
+  --accent-soft: #ecfdf5;
+  --accent-border: rgba(5, 150, 105, 0.28);
+  --accent-fg: #ffffff;
+  --route-stroke: #059669;
+}
+
+.dark[data-scheme="emerald"],
+.dark [data-scheme="emerald"] {
+  --accent: #10b981;
+  --accent-hover: #34d399;
+  --accent-soft: rgba(16, 185, 129, 0.16);
+  --accent-border: rgba(52, 211, 153, 0.35);
+  --accent-fg: #022c22;
+  --route-stroke: #34d399;
+}
+
+/* Scheme 3: Octopus Amber */
+[data-scheme="amber"] {
+  --accent: #d97706;
+  --accent-hover: #b45309;
+  --accent-soft: #fffbeb;
+  --accent-border: rgba(217, 119, 6, 0.3);
+  --accent-fg: #ffffff;
+  --route-stroke: #d97706;
+}
+
+.dark[data-scheme="amber"],
+.dark [data-scheme="amber"] {
+  --accent: #f59e0b;
+  --accent-hover: #fbbf24;
+  --accent-soft: rgba(245, 158, 11, 0.16);
+  --accent-border: rgba(251, 191, 36, 0.35);
+  --accent-fg: #1c1917;
+  --route-stroke: #fbbf24;
+}
+
+/* Scheme 4: Metro Slate (Monochrome Fintech) */
+[data-scheme="slate"] {
+  --accent: #18181b;
+  --accent-hover: #27272a;
+  --accent-soft: #f4f4f5;
+  --accent-border: rgba(24, 24, 27, 0.26);
+  --accent-fg: #ffffff;
+  --route-stroke: #18181b;
+}
+
+.dark[data-scheme="slate"],
+.dark [data-scheme="slate"] {
+  --accent: #f4f4f5;
+  --accent-hover: #ffffff;
+  --accent-soft: rgba(244, 244, 245, 0.14);
+  --accent-border: rgba(244, 244, 245, 0.3);
+  --accent-fg: #09090b;
+  --route-stroke: #e4e4e7;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-studio);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .dark body {
+    letter-spacing: 0.01em;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Subtle custom scrollbars inside the mobile viewport & sidebar */
+.thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.thin-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.thin-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  border-radius: 999px;
+}
+
+/* Compositor-only shimmer animation for scatter-gather streaming */
+@keyframes shimmerSlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.shimmer-bar {
+  position: relative;
+  overflow: hidden;
+}
+.shimmer-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(148, 163, 184, 0.18),
+    transparent
+  );
+  animation: shimmerSlide 1.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* Smooth sheet reveal */
+@keyframes sheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-sheet {
+  animation: sheetSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer-bar::after,
+  .animate-sheet {
+    animation: none;
+  }
+}
