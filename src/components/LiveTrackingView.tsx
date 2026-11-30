@@ -68,6 +68,7 @@ interface LiveTrackingViewProps {
   onTriggerDriverCancel: () => void;
   onExit: () => void;
   onTripCompletedLog: () => void;
+  layout?: 'mobile' | 'desktop_pane';
 }
 
 export const LiveTrackingView: React.FC<LiveTrackingViewProps> = ({
@@ -91,6 +92,7 @@ export const LiveTrackingView: React.FC<LiveTrackingViewProps> = ({
   onTriggerDriverCancel,
   onExit,
   onTripCompletedLog,
+  layout = 'mobile',
 }) => {
   const [adDismissed, setAdDismissed] = useState(false);
   const [offerSaved, setOfferSaved] = useState(false);
@@ -157,8 +159,16 @@ export const LiveTrackingView: React.FC<LiveTrackingViewProps> = ({
   const priceText = formatQuoteRange(quote, cityId, currency);
   const progressPct = Math.round(((stageIdx + 1) / DISPATCH_ORDER.length) * 100);
 
+  const isDesktopPane = layout === 'desktop_pane';
+
   return (
-    <div className="flex flex-col h-full bg-[var(--bg-canvas)]">
+    <div
+      className={`flex flex-col ${
+        isDesktopPane
+          ? 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden'
+          : 'h-full bg-[var(--bg-canvas)]'
+      }`}
+    >
       {/* Top Bar */}
       <div className="px-4 h-14 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] flex items-center justify-between gap-2 shrink-0">
         <button
@@ -187,19 +197,21 @@ export const LiveTrackingView: React.FC<LiveTrackingViewProps> = ({
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto thin-scroll">
-        {/* Stylized SVG Street Map with Live Vehicle Pin */}
-        <CorridorMapSvg
-          corridor={corridor}
-          originLabel={originLabel}
-          destinationLabel={destinationLabel}
-          lang={lang}
-          mode="live"
-          weather={weather}
-          dispatchStage={stage}
-          taxiColorClass={quote.provider.taxiColorClass}
-          isRebooking={rebookingState === 'countdown'}
-        />
+      <div className={isDesktopPane ? 'bg-[var(--bg-canvas)]/45' : 'flex-1 overflow-y-auto thin-scroll'}>
+        {/* Stylized SVG Street Map with Live Vehicle Pin (rendered inline on mobile; desktop displays it in the left column) */}
+        {!isDesktopPane && (
+          <CorridorMapSvg
+            corridor={corridor}
+            originLabel={originLabel}
+            destinationLabel={destinationLabel}
+            lang={lang}
+            mode="live"
+            weather={weather}
+            dispatchStage={stage}
+            taxiColorClass={quote.provider.taxiColorClass}
+            isRebooking={rebookingState === 'countdown'}
+          />
+        )}
 
         <div className="p-4 space-y-3.5">
           {/* REBOOKING_FALLBACK Countdown Banner */}

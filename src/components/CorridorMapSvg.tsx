@@ -13,7 +13,7 @@ interface CorridorMapSvgProps {
   originLabel: string;
   destinationLabel: string;
   lang: Language;
-  mode: 'compact' | 'live';
+  mode: 'compact' | 'live' | 'desktop';
   weather: WeatherCondition;
   dispatchStage?: DispatchStage;
   taxiColorClass?: TaxiColorClass;
@@ -222,9 +222,11 @@ export const CorridorMapSvg: React.FC<CorridorMapSvgProps> = ({
   const routePathRef = useRef<SVGPathElement | null>(null);
   const [vehiclePos, setVehiclePos] = useState<{ x: number; y: number; angle: number } | null>(null);
 
+  const isLiveDispatch = (mode === 'live' || mode === 'desktop') && Boolean(dispatchStage);
+
   // Smooth live vehicle interpolation along SVG path
   useEffect(() => {
-    if (mode !== 'live' || !dispatchStage) {
+    if (!isLiveDispatch || !dispatchStage) {
       setVehiclePos(null);
       return;
     }
@@ -292,14 +294,19 @@ export const CorridorMapSvg: React.FC<CorridorMapSvgProps> = ({
 
   const vehicleFill = getVehicleBadgeColor(taxiColorClass);
   const isSearching =
-    mode === 'live' &&
+    isLiveDispatch &&
     (dispatchStage === 'searching' || dispatchStage === 'dispatching' || isRebooking);
+
+  const heightClass =
+    mode === 'desktop'
+      ? 'h-[280px] xl:h-[310px]'
+      : mode === 'live'
+        ? 'h-[214px]'
+        : 'h-[138px]';
 
   return (
     <div
-      className={`relative w-full overflow-hidden border-b border-[var(--border-subtle)] bg-[var(--map-land)] select-none ${
-        mode === 'live' ? 'h-[214px]' : 'h-[138px]'
-      }`}
+      className={`relative w-full overflow-hidden border-b border-[var(--border-subtle)] bg-[var(--map-land)] select-none ${heightClass}`}
     >
       <svg
         viewBox="0 0 400 205"
@@ -377,7 +384,7 @@ export const CorridorMapSvg: React.FC<CorridorMapSvgProps> = ({
           d={geom.approachPath}
           fill="none"
           stroke={vehicleFill}
-          strokeWidth={mode === 'live' ? '2.5' : '0'}
+          strokeWidth={isLiveDispatch ? '2.5' : '0'}
           strokeDasharray="4 4"
           strokeLinecap="round"
           opacity={dispatchStage === 'assigned' || dispatchStage === 'arriving' ? 0.85 : 0}
@@ -399,7 +406,7 @@ export const CorridorMapSvg: React.FC<CorridorMapSvgProps> = ({
           stroke="var(--route-stroke)"
           strokeWidth="3.5"
           strokeLinecap="round"
-          strokeDasharray={mode === 'live' && dispatchStage !== 'in_progress' && dispatchStage !== 'completed' ? '6 5' : undefined}
+          strokeDasharray={isLiveDispatch && dispatchStage !== 'in_progress' && dispatchStage !== 'completed' ? '6 5' : undefined}
         />
 
         {/* Rainstorm subtle rain streaks */}

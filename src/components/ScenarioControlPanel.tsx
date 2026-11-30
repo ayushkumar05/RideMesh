@@ -107,29 +107,37 @@ export const ScenarioControlPanel: React.FC<ScenarioControlPanelProps> = ({
       aria-label={t(lang, 'controlPanelTitle')}
     >
       {/* Header */}
-      <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <Sliders className="w-4 h-4 text-[var(--accent)]" />
-            <h2 className="text-sm font-display font-bold text-[var(--text-primary)]">
-              {t(lang, 'controlPanelTitle')}
-            </h2>
-          </div>
-          <p className="text-xs text-[var(--text-muted)] mt-1 leading-snug">
+      {isMobileDrawer ? (
+        <div className="px-5 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60">
+          <p className="text-xs text-[var(--text-muted)] leading-snug">
             {t(lang, 'controlPanelSub')}
           </p>
         </div>
-        {onCollapse && (
-          <button
-            type="button"
-            onClick={onCollapse}
-            aria-label={t(lang, 'collapsePanel')}
-            className="p-2 -mr-1.5 -mt-1 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-          >
-            <PanelRightClose className="w-4 h-4" />
-          </button>
-        )}
-      </div>
+      ) : (
+        <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <Sliders className="w-4 h-4 text-[var(--accent)]" />
+              <h2 className="text-sm font-display font-bold text-[var(--text-primary)]">
+                {t(lang, 'controlPanelTitle')}
+              </h2>
+            </div>
+            <p className="text-xs text-[var(--text-muted)] mt-1 leading-snug">
+              {t(lang, 'controlPanelSub')}
+            </p>
+          </div>
+          {onCollapse && (
+            <button
+              type="button"
+              onClick={onCollapse}
+              aria-label={t(lang, 'collapsePanel')}
+              className="p-2 -mr-1.5 -mt-1 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              <PanelRightClose className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Controls */}
       <div className="p-5 overflow-y-auto thin-scroll space-y-5 flex-1">

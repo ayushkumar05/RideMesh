@@ -5,11 +5,12 @@ import {
   Edit3,
   Globe,
   MapPin,
-  PanelRightOpen,
+  Monitor,
   RefreshCw,
   Settings,
   ShieldAlert,
   Sliders,
+  Smartphone,
   X,
 } from 'lucide-react';
 import { CorridorMapSvg } from './components/CorridorMapSvg';
@@ -53,7 +54,15 @@ const TIER_FILTERS: { id: VehicleTierFilter; labelKey: string }[] = [
   { id: 'wav', labelKey: 'tierWav' },
 ];
 
+type DesktopViewMode = 'desktop' | 'mobile_frame';
+
 export default function App() {
+  // Responsive Viewport & Demo Mode State
+  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true
+  );
+  const [desktopViewMode, setDesktopViewMode] = useState<DesktopViewMode>('desktop');
+
   // Appearance & Localization
   const [themeMode, setThemeMode] = useState<ThemeMode>('light');
   const [colorScheme, setColorScheme] = useState<ColorSchemeId>('cobalt');
@@ -72,11 +81,10 @@ export default function App() {
   const [customDestination, setCustomDestination] = useState('');
   const [customRouteVersion, setCustomRouteVersion] = useState(0);
 
-  // Scenario Controls
+  // Scenario Controls (Hidden behind Demo Controls button on load)
   const [weather, setWeather] = useState<WeatherCondition>('normal');
   const [faultMode, setFaultMode] = useState<FaultMode>('healthy');
-  const [desktopPanelOpen, setDesktopPanelOpen] = useState(true);
-  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [scenarioDrawerOpen, setScenarioDrawerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   // Quote Sorting, Filtering & Scatter-Gather Streaming
@@ -104,6 +112,18 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const rebookTimerRef = useRef<number | null>(null);
+
+  // Track responsive desktop vs mobile viewport
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const handleChange = (e: MediaQueryListEvent) => setIsDesktopViewport(e.matches);
+    setIsDesktopViewport(mq.matches);
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
+
+  const isFullDesktopMode = isDesktopViewport && desktopViewMode === 'desktop';
+  const overlayPresentation = isFullDesktopMode ? 'dialog' : 'sheet';
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -195,7 +215,6 @@ export default function App() {
     );
 
     sortedByLatency.forEach((quote) => {
-      // Simulate slightly slower arrival for timeout-injected partner
       const delay =
         quote.healthStatus === 'timeout_fallback'
           ? 1050
@@ -238,13 +257,13 @@ export default function App() {
   );
 
   const pendingStreamCount = Math.max(0, allEligibleQuotes.length - arrivedProviderIds.length);
+  const activeStressCount = (weather !== 'normal' ? 1 : 0) + (faultMode !== 'healthy' ? 1 : 0);
 
   const fastestNativeQuote = useMemo(() => {
     const natives = allEligibleQuotes.filter(
       (q) => q.provider.executionMode === 'native' && q.healthStatus === 'live'
     );
     if (natives.length === 0) return null;
-    // Prefer SynCab in HK for 1-tap recovery clarity
     const syncab = natives.find((n) => n.provider.id === 'hk-syncab');
     if (syncab) return syncab;
     return [...natives].sort((a, b) => a.etaMin - b.etaMin)[0];
@@ -329,7 +348,6 @@ export default function App() {
     [allEligibleQuotes, lang, showToast]
   );
 
-  // Clean up rebooking interval on unmount
   useEffect(() => {
     return () => {
       if (rebookTimerRef.current) window.clearInterval(rebookTimerRef.current);
@@ -338,7 +356,7 @@ export default function App() {
 
   // Control Panel Shortcut 1: Driver Cancellation (Auto-Rebook)
   const handleShortcutDriverCancel = () => {
-    setMobileDrawerOpen(false);
+    setScenarioDrawerOpen(false);
     setDeepLinkQuote(null);
     setCheckoutQuote(null);
 
@@ -347,12 +365,13 @@ export default function App() {
       return;
     }
 
-    const startQuote = fastestNativeQuote ?? allEligibleQuotes.find((q) => q.provider.executionMode === 'native');
+    const startQuote =
+      fastestNativeQuote ??
+      allEligibleQuotes.find((q) => q.provider.executionMode === 'native');
     if (!startQuote) return;
 
     setActiveTrackingQuote(startQuote);
     setDispatchStage('assigned');
-    // Immediately trigger the cancellation fallback after mounting LiveTrackingView
     window.setTimeout(() => {
       executeDriverCancellation(startQuote);
     }, 150);
@@ -360,7 +379,7 @@ export default function App() {
 
   // Control Panel Shortcut 2: Deep-Link Return Recovery
   const handleShortcutDeepLinkReturn = () => {
-    setMobileDrawerOpen(false);
+    setScenarioDrawerOpen(false);
     setActiveTrackingQuote(null);
     setCheckoutQuote(null);
 
@@ -400,560 +419,728 @@ export default function App() {
     return t(lang, 'geofenceUrban');
   }, [activeCorridor.zone, cityId, lang]);
 
-  return (
-    <div className="min-h-screen w-full bg-[var(--bg-studio)] text-[var(--text-primary)] lg:py-6 lg:px-6 flex flex-col lg:items-center lg:justify-center transition-colors">
-      {/* Desktop Presentation Stage: Centered Mobile Viewport + Collapsible Scenario Control Panel */}
-      <div className="w-full lg:max-w-[1160px] flex flex-col lg:flex-row lg:items-start lg:justify-center gap-6">
-        {/* Mobile App Viewport Frame (Full-screen on mobile, 402px bezel on desktop) */}
-        <div className="relative w-full lg:w-[402px] h-[100dvh] lg:h-[820px] bg-[var(--bg-canvas)] lg:rounded-[34px] lg:border lg:border-[var(--border-strong)] lg:shadow-2xl overflow-hidden flex flex-col shrink-0">
-          {/* Active Toast inside mobile viewport */}
-          {toastMsg && (
-            <div className="absolute top-16 left-4 right-4 z-50 px-3.5 py-2.5 rounded-xl bg-[var(--text-primary)] text-[var(--bg-surface)] text-xs font-medium flex items-center gap-2 shadow-lg animate-sheet">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span className="leading-snug">{toastMsg}</span>
-            </div>
-          )}
-
-          {/* View Switch: Live Tracking View vs Main Quote Aggregator */}
-          {activeTrackingQuote ? (
-            <LiveTrackingView
-              corridor={activeCorridor}
-              originLabel={effectiveOrigin}
-              destinationLabel={effectiveDestination}
-              quote={activeTrackingQuote}
-              backupQuote={activeBackupQuote}
-              cityId={cityId}
-              currency={currency}
-              lang={lang}
-              profile={profile}
-              weather={weather}
-              paymentRail={selectedPaymentRail}
-              autoRebook={autoRebook}
-              stage={dispatchStage}
-              onStageChange={setDispatchStage}
-              rebookingState={rebookingState}
-              rebookCountdown={rebookCountdown}
-              rebookTargetName={rebookTargetQuote?.provider.name[lang] ?? 'Joie EV'}
-              onTriggerDriverCancel={() => executeDriverCancellation(activeTrackingQuote)}
-              onExit={() => {
-                if (rebookTimerRef.current) window.clearInterval(rebookTimerRef.current);
-                setActiveTrackingQuote(null);
-                setRebookingState('idle');
-              }}
-              onTripCompletedLog={() => {
-                logReceipt(activeTrackingQuote, selectedPaymentRail.label[lang]);
-              }}
-            />
-          ) : (
-            <>
-              {/* Mobile Top App Bar (Clean single row <= 56px) */}
-              <header className="h-14 px-4 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] flex items-center justify-between gap-2 shrink-0 z-20">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-7 h-7 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center font-display font-extrabold text-xs shrink-0">
-                    RM
-                  </div>
-                  <span className="font-display font-bold text-base tracking-tight text-[var(--text-primary)] whitespace-nowrap">
-                    {t(lang, 'appName')}
-                  </span>
-                </div>
-
-                {/* Compact Controls: Currency/FX + Lang + Settings */}
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {/* Currency Toggle (Native vs USD FX Lock) */}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCurrency((prev) =>
-                        prev === 'USD' ? cityConfig.nativeCurrency : 'USD'
-                      )
-                    }
-                    className={`min-h-[34px] px-2.5 rounded-lg text-xs font-mono-num font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-                      isUsdLockActive
-                        ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent)]'
-                        : 'bg-[var(--bg-subtle)] border-transparent text-[var(--text-primary)] hover:border-[var(--border-strong)]'
-                    }`}
-                  >
-                    {currency}
-                  </button>
-
-                  {/* EN / 繁體中文 Toggle */}
-                  <button
-                    type="button"
-                    onClick={() => setLang((prev) => (prev === 'en' ? 'zh-HK' : 'en'))}
-                    className="min-h-[34px] px-2.5 rounded-lg bg-[var(--bg-subtle)] hover:bg-[var(--border-subtle)] text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    {lang === 'en' ? '繁中' : 'EN'}
-                  </button>
-
-                  {/* Settings (Theme + 4 Color Schemes + Receipts) */}
-                  <button
-                    type="button"
-                    onClick={() => setSettingsOpen(true)}
-                    aria-label={t(lang, 'settingsTitle')}
-                    className="w-9 h-9 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                  >
-                    <Settings className="w-4 h-4" />
-                  </button>
-                </div>
-              </header>
-
-              {/* Scrollable Main Passenger Feed */}
-              <main className="flex-1 overflow-y-auto thin-scroll">
-                {/* Stylized SVG Corridor Map */}
-                <CorridorMapSvg
-                  corridor={activeCorridor}
-                  originLabel={effectiveOrigin}
-                  destinationLabel={effectiveDestination}
-                  lang={lang}
-                  mode="compact"
-                  weather={weather}
-                />
-
-                {/* Route & Rider Context Section */}
-                <div className="bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] px-4 py-3.5 space-y-3">
-                  {/* City Global Mode Switcher + Custom Route trigger */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="inline-flex items-center p-0.5 rounded-lg bg-[var(--bg-subtle)]">
-                      {(['hk', 'sg', 'uk'] as CityId[]).map((cId) => {
-                        const active = cityId === cId;
-                        return (
-                          <button
-                            key={cId}
-                            type="button"
-                            onClick={() =>
-                              handleSelectCityPreset(cId, CITIES[cId].nativeCurrency)
-                            }
-                            className={`min-h-[30px] px-2.5 rounded-md text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                              active
-                                ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
-                                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                            }`}
-                          >
-                            {CITIES[cId].name[lang]}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setEditingCustomRoute((v) => !v)}
-                      className="min-h-[32px] px-2.5 rounded-lg text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>{t(lang, 'editRoute')}</span>
-                    </button>
-                  </div>
-
-                  {/* Preset Route Selector */}
-                  {!editingCustomRoute ? (
-                    <div className="space-y-1.5">
-                      <div className="flex flex-wrap gap-1.5">
-                        {cityCorridors.map((cor) => {
-                          const active = cor.id === activeCorridor.id;
-                          return (
-                            <button
-                              key={cor.id}
-                              type="button"
-                              onClick={() => handleSelectCorridor(cor.id)}
-                              className={`min-h-[34px] px-2.5 py-1.5 rounded-xl border text-xs font-medium text-left transition-all cursor-pointer ${
-                                active
-                                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-semibold'
-                                  : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
-                              }`}
-                            >
-                              {cor.name[lang]}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {/* Clean unboxed geofence & weather context line */}
-                      <div className="flex items-center justify-between gap-2 pt-0.5 text-xs text-[var(--text-muted)]">
-                        <span className="inline-flex items-center gap-1 truncate">
-                          <MapPin className="w-3.5 h-3.5 shrink-0 text-[var(--accent)]" />
-                          <span className="truncate">{geofenceLabel}</span>
-                        </span>
-                        {weather !== 'normal' && (
-                          <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-400 whitespace-nowrap shrink-0">
-                            <CloudRain className="w-3.5 h-3.5" />
-                            <span>
-                              {weather === 'rainstorm_t3'
-                                ? lang === 'zh-HK'
-                                  ? '三號風球'
-                                  : 'T3 Storm'
-                                : lang === 'zh-HK'
-                                  ? '傍晚繁忙'
-                                  : 'Peak'}
-                            </span>
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    /* Custom Origin / Destination Input */
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        setEditingCustomRoute(false);
-                        setCustomRouteVersion((v) => v + 1);
-                      }}
-                      className="space-y-2 p-3 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-subtle)]"
-                    >
-                      <input
-                        type="text"
-                        value={customOrigin}
-                        onChange={(e) => setCustomOrigin(e.target.value)}
-                        placeholder={activeCorridor.origin[lang]}
-                        aria-label={t(lang, 'pickupPlaceholder')}
-                        className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
-                      />
-                      <input
-                        type="text"
-                        value={customDestination}
-                        onChange={(e) => setCustomDestination(e.target.value)}
-                        placeholder={activeCorridor.destination[lang]}
-                        aria-label={t(lang, 'dropoffPlaceholder')}
-                        className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
-                      />
-                      <div className="flex items-center justify-end gap-2 pt-0.5">
-                        <button
-                          type="button"
-                          onClick={() => setEditingCustomRoute(false)}
-                          className="min-h-[34px] px-3 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
-                        >
-                          {t(lang, 'cancel')}
-                        </button>
-                        <button
-                          type="submit"
-                          className="min-h-[34px] px-3.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-semibold cursor-pointer"
-                        >
-                          {t(lang, 'applyRoute')}
-                        </button>
-                      </div>
-                    </form>
-                  )}
-
-                  {/* Profile Mode Switcher: Personal | Mobility Pass (Pro) | Corporate (ACME Capital) */}
-                  <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[var(--bg-subtle)]">
-                    {(
-                      [
-                        { id: 'personal', key: 'profilePersonal' },
-                        { id: 'mobility_pass', key: 'profilePass' },
-                        { id: 'corporate', key: 'profileCorporate' },
-                      ] as { id: ProfileMode; key: string }[]
-                    ).map((item) => {
-                      const active = profile === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => setProfile(item.id)}
-                          className={`min-h-[34px] px-2 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap truncate ${
-                            active
-                              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
-                              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                          }`}
-                        >
-                          {t(lang, item.key)}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Live 120s FX Rate Lock Bar (shown when USD tourist display is active) */}
-                  {isUsdLockActive && (
-                    <div className="px-3 py-2 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] flex items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <Globe className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                        <span className="font-semibold text-[var(--text-primary)] truncate">
-                          {t(lang, 'fxLocked')} · {cityConfig.fxDisplayRate}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-mono-num font-bold text-[var(--accent)]">
-                          {fxSecondsLeft}s
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setFxSecondsLeft(120)}
-                          aria-label={t(lang, 'refreshFx')}
-                          className="p-1 rounded-md hover:bg-[var(--bg-surface)] text-[var(--accent)] cursor-pointer"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Sort & Normalized Tier Filter Bar */}
-                <div className="px-4 pt-3 pb-2 space-y-2.5">
-                  {/* Sort Segmented Control */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1">
-                      {(
-                        [
-                          { id: 'recommended', key: 'sortRecommended' },
-                          { id: 'cheapest', key: 'sortCheapest' },
-                          { id: 'fastest', key: 'sortFastest' },
-                        ] as { id: SortMode; key: string }[]
-                      ).map((s) => {
-                        const active = sortMode === s.id;
-                        return (
-                          <button
-                            key={s.id}
-                            type="button"
-                            onClick={() => setSortMode(s.id)}
-                            className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                              active
-                                ? 'bg-[var(--text-primary)] text-[var(--bg-surface)]'
-                                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
-                            }`}
-                          >
-                            {t(lang, s.key)}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Normalized Vehicle Tier Filter Row */}
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 thin-scroll">
-                    {TIER_FILTERS.map((tf) => {
-                      const active = tierFilter === tf.id;
-                      return (
-                        <button
-                          key={tf.id}
-                          type="button"
-                          onClick={() => setTierFilter(tf.id)}
-                          className={`min-h-[34px] px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                            active
-                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
-                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
-                          }`}
-                        >
-                          {t(lang, tf.labelKey)}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Aggregated Quotes Feed */}
-                <div className="px-4 pb-20 lg:pb-6 space-y-2.5">
-                  {/* Circuit Breaker Active Banner */}
-                  {faultMode === 'circuit_breaker' && (
-                    <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 space-y-2">
-                      <div className="flex items-start gap-2 text-xs text-rose-950 dark:text-rose-100">
-                        <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-                        <div>
-                          <div className="font-semibold">{t(lang, 'circuitOpenTitle')}</div>
-                          <p className="text-rose-800 dark:text-rose-200/90 mt-0.5 leading-snug">
-                            {t(lang, 'circuitOpenBody')}
-                          </p>
-                        </div>
-                      </div>
-                      {fastestNativeQuote && (
-                        <button
-                          type="button"
-                          onClick={() => setCheckoutQuote(fastestNativeQuote)}
-                          className="w-full min-h-[38px] rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-semibold cursor-pointer"
-                        >
-                          {t(lang, 'switchNativeFastest')} · {fastestNativeQuote.provider.name[lang]}
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Scatter-Gather Streaming Progress Status Line */}
-                  <div className="flex items-center justify-between text-xs text-[var(--text-muted)] px-0.5">
-                    <span>
-                      {isGathering
-                        ? t(lang, 'streamingQuotes')
-                        : `${visibleQuotes.length} ${t(lang, 'quotesReady')}`}
-                    </span>
-                    <span className="font-mono-num">
-                      {arrivedProviderIds.length}/{allEligibleQuotes.length}
-                    </span>
-                  </div>
-
-                  {/* Quote Cards */}
-                  {visibleQuotes.map((quote) => (
-                    <QuoteCard
-                      key={quote.provider.id}
-                      quote={quote}
-                      cityId={cityId}
-                      currency={currency}
-                      lang={lang}
-                      profile={profile}
-                      onSelect={handleQuoteSelect}
-                    />
-                  ))}
-
-                  {/* Progressive Streaming Shimmer Slots (while TNCs are still returning) */}
-                  {isGathering &&
-                    pendingStreamCount > 0 &&
-                    Array.from({ length: Math.min(2, pendingStreamCount) }).map((_, i) => (
-                      <div
-                        key={`skel-${i}`}
-                        className="p-3.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2.5"
-                        aria-hidden="true"
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-[var(--bg-subtle)] shimmer-bar" />
-                            <div className="space-y-1.5">
-                              <div className="w-28 h-3.5 rounded bg-[var(--bg-subtle)] shimmer-bar" />
-                              <div className="w-40 h-3 rounded bg-[var(--bg-subtle)] shimmer-bar" />
-                            </div>
-                          </div>
-                          <div className="w-16 h-4 rounded bg-[var(--bg-subtle)] shimmer-bar" />
-                        </div>
-                      </div>
-                    ))}
-
-                  {/* Empty Filter State with 1-tap Reset */}
-                  {!isGathering && visibleQuotes.length === 0 && (
-                    <div className="p-6 rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] text-center space-y-2.5">
-                      <p className="text-xs text-[var(--text-secondary)]">
-                        {t(lang, 'noTierResults')}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setTierFilter('all')}
-                        className="min-h-[38px] px-4 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-semibold cursor-pointer"
-                      >
-                        {t(lang, 'resetFilters')}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </main>
-            </>
-          )}
-
-          {/* Path A: Native Checkout Sheet */}
-          <NativeCheckoutSheet
-            quote={checkoutQuote}
-            cityId={cityId}
-            currency={currency}
-            lang={lang}
-            profile={profile}
-            paymentRails={cityPaymentRails}
-            selectedRailId={selectedRailId}
-            onSelectRail={setSelectedRailId}
-            autoRebook={autoRebook}
-            onToggleAutoRebook={setAutoRebook}
-            fxSecondsLeft={fxSecondsLeft}
-            originLabel={effectiveOrigin}
-            destinationLabel={effectiveDestination}
-            onClose={() => setCheckoutQuote(null)}
-            onConfirm={handleConfirmNativeBooking}
-          />
-
-          {/* Path B: Universal Deep-Link Handoff & Post-Return Loop Sheet */}
-          <DeepLinkSheet
-            quote={deepLinkQuote}
-            fallbackNativeQuote={fastestNativeQuote}
-            phase={deepLinkPhase}
-            onPhaseChange={setDeepLinkPhase}
-            cityId={cityId}
-            currency={currency}
-            lang={lang}
-            profile={profile}
-            originLabel={effectiveOrigin}
-            destinationLabel={effectiveDestination}
-            onClose={() => setDeepLinkQuote(null)}
-            onLogExternalReceipt={() => {
-              if (deepLinkQuote) {
-                logReceipt(
-                  deepLinkQuote,
-                  lang === 'zh-HK' ? '外部 App 結算' : 'External App Receipt'
-                );
-                showToast(
-                  lang === 'zh-HK'
-                    ? `已記錄 ${deepLinkQuote.provider.name['zh-HK']} 行程收據`
-                    : `Logged ${deepLinkQuote.provider.name.en} trip receipt`
-                );
-              }
-              setDeepLinkQuote(null);
-            }}
-            onBookNativeFallback={(nativeQuote) => {
-              setDeepLinkQuote(null);
-              setCheckoutQuote(nativeQuote);
-            }}
-          />
-
-          {/* In-App Appearance Settings & Receipts Sheet */}
-          <SettingsSheet
-            open={settingsOpen}
-            onClose={() => setSettingsOpen(false)}
-            lang={lang}
-            themeMode={themeMode}
-            onThemeChange={setThemeMode}
-            colorScheme={colorScheme}
-            onColorSchemeChange={setColorScheme}
-            receipts={receipts}
-          />
+  // Shared Route & Rider Context Controls (used in Desktop left column + Mobile feed)
+  const routeControlsBlock = (
+    <div className="bg-[var(--bg-surface)] px-4 py-3.5 space-y-3">
+      {/* City Global Mode Switcher + Custom Route trigger */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="inline-flex items-center p-0.5 rounded-lg bg-[var(--bg-subtle)]">
+          {(['hk', 'sg', 'uk'] as CityId[]).map((cId) => {
+            const active = cityId === cId;
+            return (
+              <button
+                key={cId}
+                type="button"
+                onClick={() => handleSelectCityPreset(cId, CITIES[cId].nativeCurrency)}
+                className={`min-h-[30px] px-2.5 rounded-md text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {CITIES[cId].name[lang]}
+              </button>
+            );
+          })}
         </div>
 
-        {/* Desktop Collapsible Scenario Control Panel */}
-        <div className="hidden lg:block">
-          {desktopPanelOpen ? (
-            <ScenarioControlPanel
-              lang={lang}
-              weather={weather}
-              onWeatherChange={setWeather}
-              faultMode={faultMode}
-              onFaultModeChange={setFaultMode}
-              cityId={cityId}
-              currency={currency}
-              onSelectCityPreset={handleSelectCityPreset}
-              themeMode={themeMode}
-              onThemeChange={setThemeMode}
-              colorScheme={colorScheme}
-              onColorSchemeChange={setColorScheme}
-              onTriggerCancelDemo={handleShortcutDriverCancel}
-              onTriggerDeepLinkReturnDemo={handleShortcutDeepLinkReturn}
-              onCollapse={() => setDesktopPanelOpen(false)}
-            />
-          ) : (
+        <button
+          type="button"
+          onClick={() => setEditingCustomRoute((v) => !v)}
+          className="min-h-[32px] px-2.5 rounded-lg text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+        >
+          <Edit3 className="w-3.5 h-3.5" />
+          <span>{t(lang, 'editRoute')}</span>
+        </button>
+      </div>
+
+      {/* Preset Route Selector */}
+      {!editingCustomRoute ? (
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap gap-1.5">
+            {cityCorridors.map((cor) => {
+              const active = cor.id === activeCorridor.id;
+              return (
+                <button
+                  key={cor.id}
+                  type="button"
+                  onClick={() => handleSelectCorridor(cor.id)}
+                  className={`min-h-[34px] px-2.5 py-1.5 rounded-xl border text-xs font-medium text-left transition-all cursor-pointer ${
+                    active
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-semibold'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+                  }`}
+                >
+                  {cor.name[lang]}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Clean unboxed geofence & weather context line */}
+          <div className="flex items-center justify-between gap-2 pt-0.5 text-xs text-[var(--text-muted)]">
+            <span className="inline-flex items-center gap-1 truncate">
+              <MapPin className="w-3.5 h-3.5 shrink-0 text-[var(--accent)]" />
+              <span className="truncate">{geofenceLabel}</span>
+            </span>
+            {weather !== 'normal' && (
+              <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-400 whitespace-nowrap shrink-0">
+                <CloudRain className="w-3.5 h-3.5" />
+                <span>
+                  {weather === 'rainstorm_t3'
+                    ? lang === 'zh-HK'
+                      ? '三號風球'
+                      : 'T3 Storm'
+                    : lang === 'zh-HK'
+                      ? '傍晚繁忙'
+                      : 'Peak'}
+                </span>
+              </span>
+            )}
+          </div>
+        </div>
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setEditingCustomRoute(false);
+            setCustomRouteVersion((v) => v + 1);
+          }}
+          className="space-y-2 p-3 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-subtle)]"
+        >
+          <input
+            type="text"
+            value={customOrigin}
+            onChange={(e) => setCustomOrigin(e.target.value)}
+            placeholder={activeCorridor.origin[lang]}
+            aria-label={t(lang, 'pickupPlaceholder')}
+            className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+          />
+          <input
+            type="text"
+            value={customDestination}
+            onChange={(e) => setCustomDestination(e.target.value)}
+            placeholder={activeCorridor.destination[lang]}
+            aria-label={t(lang, 'dropoffPlaceholder')}
+            className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+          />
+          <div className="flex items-center justify-end gap-2 pt-0.5">
             <button
               type="button"
-              onClick={() => setDesktopPanelOpen(true)}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-strong)] shadow-sm text-xs font-semibold text-[var(--text-primary)] inline-flex items-center gap-2 hover:border-[var(--accent)] transition-colors cursor-pointer whitespace-nowrap"
+              onClick={() => setEditingCustomRoute(false)}
+              className="min-h-[34px] px-3 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
             >
-              <PanelRightOpen className="w-4 h-4 text-[var(--accent)]" />
-              <span>{t(lang, 'expandPanel')}</span>
+              {t(lang, 'cancel')}
             </button>
+            <button
+              type="submit"
+              className="min-h-[34px] px-3.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-semibold cursor-pointer"
+            >
+              {t(lang, 'applyRoute')}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Profile Mode Switcher: Personal | Mobility Pass (Pro) | Corporate (ACME Capital) */}
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[var(--bg-subtle)]">
+        {(
+          [
+            { id: 'personal', key: 'profilePersonal' },
+            { id: 'mobility_pass', key: 'profilePass' },
+            { id: 'corporate', key: 'profileCorporate' },
+          ] as { id: ProfileMode; key: string }[]
+        ).map((item) => {
+          const active = profile === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setProfile(item.id)}
+              className={`min-h-[34px] px-2 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap truncate ${
+                active
+                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {t(lang, item.key)}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Live 120s FX Rate Lock Bar (shown when USD tourist display is active) */}
+      {isUsdLockActive && (
+        <div className="px-3 py-2 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] flex items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Globe className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+            <span className="font-semibold text-[var(--text-primary)] truncate">
+              {t(lang, 'fxLocked')} · {cityConfig.fxDisplayRate}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="font-mono-num font-bold text-[var(--accent)]">
+              {fxSecondsLeft}s
+            </span>
+            <button
+              type="button"
+              onClick={() => setFxSecondsLeft(120)}
+              aria-label={t(lang, 'refreshFx')}
+              className="p-1 rounded-md hover:bg-[var(--bg-surface)] text-[var(--accent)] cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  // Shared Sort, Tier Filter & Quote Cards Feed
+  const quotesFeedBlock = (
+    <div className={isFullDesktopMode ? 'space-y-3' : 'px-4 pt-3 pb-20 lg:pb-6 space-y-2.5'}>
+      {/* Sort Segmented Control & Tier Filters */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-1">
+            {(
+              [
+                { id: 'recommended', key: 'sortRecommended' },
+                { id: 'cheapest', key: 'sortCheapest' },
+                { id: 'fastest', key: 'sortFastest' },
+              ] as { id: SortMode; key: string }[]
+            ).map((s) => {
+              const active = sortMode === s.id;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setSortMode(s.id)}
+                  className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-[var(--text-primary)] text-[var(--bg-surface)]'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
+                  }`}
+                >
+                  {t(lang, s.key)}
+                </button>
+              );
+            })}
+          </div>
+
+          {isFullDesktopMode && (
+            <div className="text-xs text-[var(--text-muted)] font-mono-num">
+              {isGathering
+                ? t(lang, 'streamingQuotes')
+                : `${visibleQuotes.length} ${t(lang, 'quotesReady')}`}{' '}
+              ({arrivedProviderIds.length}/{allEligibleQuotes.length})
+            </div>
           )}
+        </div>
+
+        {/* Normalized Vehicle Tier Filter Row */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 thin-scroll">
+          {TIER_FILTERS.map((tf) => {
+            const active = tierFilter === tf.id;
+            return (
+              <button
+                key={tf.id}
+                type="button"
+                onClick={() => setTierFilter(tf.id)}
+                className={`min-h-[34px] px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+                }`}
+              >
+                {t(lang, tf.labelKey)}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Mobile Floating Drawer Trigger (visible only on screens < 1024px) */}
-      <button
-        type="button"
-        onClick={() => setMobileDrawerOpen(true)}
-        className="lg:hidden fixed bottom-4 right-4 z-30 min-h-[44px] px-4 rounded-full bg-[var(--text-primary)] text-[var(--bg-surface)] shadow-lg text-xs font-semibold inline-flex items-center gap-2 active:scale-95 transition-transform cursor-pointer"
-      >
-        <Sliders className="w-4 h-4" />
-        <span>{t(lang, 'expandPanel')}</span>
-      </button>
+      {/* Circuit Breaker Active Banner */}
+      {faultMode === 'circuit_breaker' && (
+        <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 space-y-2">
+          <div className="flex items-start gap-2 text-xs text-rose-950 dark:text-rose-100">
+            <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+            <div>
+              <div className="font-semibold">{t(lang, 'circuitOpenTitle')}</div>
+              <p className="text-rose-800 dark:text-rose-200/90 mt-0.5 leading-snug">
+                {t(lang, 'circuitOpenBody')}
+              </p>
+            </div>
+          </div>
+          {fastestNativeQuote && (
+            <button
+              type="button"
+              onClick={() => setCheckoutQuote(fastestNativeQuote)}
+              className="w-full min-h-[38px] rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-semibold cursor-pointer"
+            >
+              {t(lang, 'switchNativeFastest')} · {fastestNativeQuote.provider.name[lang]}
+            </button>
+          )}
+        </div>
+      )}
 
-      {/* Mobile Slide-Over Scenario Drawer */}
-      {mobileDrawerOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-[2px]">
-          <div className="w-[88%] max-w-[360px] h-full bg-[var(--bg-surface)] shadow-2xl flex flex-col">
-            <div className="px-4 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between">
-              <span className="text-sm font-display font-bold text-[var(--text-primary)]">
-                {t(lang, 'controlPanelTitle')}
-              </span>
+      {/* Scatter-Gather Streaming Status Line (mobile / mobile-frame) */}
+      {!isFullDesktopMode && (
+        <div className="flex items-center justify-between text-xs text-[var(--text-muted)] px-0.5">
+          <span>
+            {isGathering
+              ? t(lang, 'streamingQuotes')
+              : `${visibleQuotes.length} ${t(lang, 'quotesReady')}`}
+          </span>
+          <span className="font-mono-num">
+            {arrivedProviderIds.length}/{allEligibleQuotes.length}
+          </span>
+        </div>
+      )}
+
+      {/* Quote Cards */}
+      <div className="space-y-2.5">
+        {visibleQuotes.map((quote) => (
+          <QuoteCard
+            key={quote.provider.id}
+            quote={quote}
+            cityId={cityId}
+            currency={currency}
+            lang={lang}
+            profile={profile}
+            onSelect={handleQuoteSelect}
+          />
+        ))}
+
+        {/* Progressive Streaming Shimmer Slots */}
+        {isGathering &&
+          pendingStreamCount > 0 &&
+          Array.from({ length: Math.min(2, pendingStreamCount) }).map((_, i) => (
+            <div
+              key={`skel-${i}`}
+              className="p-3.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2.5"
+              aria-hidden="true"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-[var(--bg-subtle)] shimmer-bar" />
+                  <div className="space-y-1.5">
+                    <div className="w-28 h-3.5 rounded bg-[var(--bg-subtle)] shimmer-bar" />
+                    <div className="w-40 h-3 rounded bg-[var(--bg-subtle)] shimmer-bar" />
+                  </div>
+                </div>
+                <div className="w-16 h-4 rounded bg-[var(--bg-subtle)] shimmer-bar" />
+              </div>
+            </div>
+          ))}
+      </div>
+
+      {/* Empty Filter State */}
+      {!isGathering && visibleQuotes.length === 0 && (
+        <div className="p-6 rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] text-center space-y-2.5">
+          <p className="text-xs text-[var(--text-secondary)]">{t(lang, 'noTierResults')}</p>
+          <button
+            type="button"
+            onClick={() => setTierFilter('all')}
+            className="min-h-[38px] px-4 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-semibold cursor-pointer"
+          >
+            {t(lang, 'resetFilters')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  // Shared Dual-Mode Overlay Sheets / Dialogs
+  const overlaysBlock = (
+    <>
+      <NativeCheckoutSheet
+        quote={checkoutQuote}
+        cityId={cityId}
+        currency={currency}
+        lang={lang}
+        profile={profile}
+        paymentRails={cityPaymentRails}
+        selectedRailId={selectedRailId}
+        onSelectRail={setSelectedRailId}
+        autoRebook={autoRebook}
+        onToggleAutoRebook={setAutoRebook}
+        fxSecondsLeft={fxSecondsLeft}
+        originLabel={effectiveOrigin}
+        destinationLabel={effectiveDestination}
+        presentation={overlayPresentation}
+        onClose={() => setCheckoutQuote(null)}
+        onConfirm={handleConfirmNativeBooking}
+      />
+
+      <DeepLinkSheet
+        quote={deepLinkQuote}
+        fallbackNativeQuote={fastestNativeQuote}
+        phase={deepLinkPhase}
+        onPhaseChange={setDeepLinkPhase}
+        cityId={cityId}
+        currency={currency}
+        lang={lang}
+        profile={profile}
+        originLabel={effectiveOrigin}
+        destinationLabel={effectiveDestination}
+        presentation={overlayPresentation}
+        onClose={() => setDeepLinkQuote(null)}
+        onLogExternalReceipt={() => {
+          if (deepLinkQuote) {
+            logReceipt(
+              deepLinkQuote,
+              lang === 'zh-HK' ? '外部 App 結算' : 'External App Receipt'
+            );
+            showToast(
+              lang === 'zh-HK'
+                ? `已記錄 ${deepLinkQuote.provider.name['zh-HK']} 行程收據`
+                : `Logged ${deepLinkQuote.provider.name.en} trip receipt`
+            );
+          }
+          setDeepLinkQuote(null);
+        }}
+        onBookNativeFallback={(nativeQuote) => {
+          setDeepLinkQuote(null);
+          setCheckoutQuote(nativeQuote);
+        }}
+      />
+
+      <SettingsSheet
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        lang={lang}
+        themeMode={themeMode}
+        onThemeChange={setThemeMode}
+        colorScheme={colorScheme}
+        onColorSchemeChange={setColorScheme}
+        receipts={receipts}
+        presentation={overlayPresentation}
+      />
+    </>
+  );
+
+  return (
+    <div className="min-h-screen w-full bg-[var(--bg-studio)] text-[var(--text-primary)] flex flex-col transition-colors">
+      {/* Desktop Top Workspace Bar (visible >= 1024px) */}
+      {isDesktopViewport && (
+        <header className="sticky top-0 z-30 h-14 px-6 bg-[var(--bg-surface)]/95 backdrop-blur-md border-b border-[var(--border-subtle)] flex items-center justify-between gap-6">
+          {/* Zone 1: Single-line Brand Wordmark */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="w-7 h-7 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center font-display font-extrabold text-xs">
+              RM
+            </div>
+            <span className="font-display font-bold text-base tracking-tight text-[var(--text-primary)] whitespace-nowrap">
+              {t(lang, 'appName')}
+            </span>
+          </div>
+
+          {/* Zone 2: Desktop Demo vs Mobile Demo Switcher */}
+          <div className="inline-flex items-center p-1 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
+            <button
+              type="button"
+              onClick={() => setDesktopViewMode('desktop')}
+              className={`min-h-[32px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                desktopViewMode === 'desktop'
+                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Monitor className="w-3.5 h-3.5" />
+              <span>{t(lang, 'desktopDemo')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDesktopViewMode('mobile_frame')}
+              className={`min-h-[32px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                desktopViewMode === 'mobile_frame'
+                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+              <span>{t(lang, 'mobileDemo')}</span>
+            </button>
+          </div>
+
+          {/* Zone 3: Compact Global Controls + Hidden-on-Load Demo Controls Trigger */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                setCurrency((prev) =>
+                  prev === 'USD' ? cityConfig.nativeCurrency : 'USD'
+                )
+              }
+              className={`min-h-[36px] px-2.5 rounded-lg text-xs font-mono-num font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                isUsdLockActive
+                  ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent)]'
+                  : 'bg-[var(--bg-subtle)] border-transparent text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+              }`}
+            >
+              {currency}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setLang((prev) => (prev === 'en' ? 'zh-HK' : 'en'))}
+              className="min-h-[36px] px-2.5 rounded-lg bg-[var(--bg-subtle)] hover:bg-[var(--border-subtle)] text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {lang === 'en' ? '繁中' : 'EN'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label={t(lang, 'settingsTitle')}
+              className="w-9 h-9 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setScenarioDrawerOpen(true)}
+              className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap ${
+                activeStressCount > 0
+                  ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200'
+                  : 'bg-[var(--text-primary)] text-[var(--bg-surface)] border-transparent hover:opacity-90'
+              }`}
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              <span>{t(lang, 'expandPanel')}</span>
+              {activeStressCount > 0 && (
+                <span className="font-mono-num">({activeStressCount})</span>
+              )}
+            </button>
+          </div>
+        </header>
+      )}
+
+      {/* Global Toast in Full Desktop Mode */}
+      {isFullDesktopMode && toastMsg && (
+        <div className="fixed top-18 right-6 z-50 max-w-md px-4 py-2.5 rounded-xl bg-[var(--text-primary)] text-[var(--bg-surface)] text-xs font-medium flex items-center gap-2 shadow-lg animate-sheet">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span className="leading-snug">{toastMsg}</span>
+        </div>
+      )}
+
+      {/* ================================================================
+          VIEW A: FULL DESKTOP WEB APP (Widescreen Split-Pane Workspace)
+         ================================================================ */}
+      {isFullDesktopMode ? (
+        <main className="flex-1 w-full max-w-[1360px] mx-auto px-6 py-6 grid grid-cols-12 gap-6 items-start">
+          {/* Left Sticky Column: Expanded SVG Street Map + Route & Context Controls */}
+          <section className="col-span-5 sticky top-20 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden shadow-xs">
+            <CorridorMapSvg
+              corridor={activeCorridor}
+              originLabel={effectiveOrigin}
+              destinationLabel={effectiveDestination}
+              lang={lang}
+              mode="desktop"
+              weather={weather}
+              dispatchStage={activeTrackingQuote ? dispatchStage : undefined}
+              taxiColorClass={activeTrackingQuote?.provider.taxiColorClass}
+              isRebooking={rebookingState === 'countdown'}
+            />
+            {routeControlsBlock}
+          </section>
+
+          {/* Right Column: Live Quotes Feed OR Live Dispatch Tracking Workspace */}
+          <section className="col-span-7 min-w-0">
+            {activeTrackingQuote ? (
+              <LiveTrackingView
+                corridor={activeCorridor}
+                originLabel={effectiveOrigin}
+                destinationLabel={effectiveDestination}
+                quote={activeTrackingQuote}
+                backupQuote={activeBackupQuote}
+                cityId={cityId}
+                currency={currency}
+                lang={lang}
+                profile={profile}
+                weather={weather}
+                paymentRail={selectedPaymentRail}
+                autoRebook={autoRebook}
+                stage={dispatchStage}
+                onStageChange={setDispatchStage}
+                rebookingState={rebookingState}
+                rebookCountdown={rebookCountdown}
+                rebookTargetName={rebookTargetQuote?.provider.name[lang] ?? 'Joie EV'}
+                onTriggerDriverCancel={() => executeDriverCancellation(activeTrackingQuote)}
+                onExit={() => {
+                  if (rebookTimerRef.current) window.clearInterval(rebookTimerRef.current);
+                  setActiveTrackingQuote(null);
+                  setRebookingState('idle');
+                }}
+                onTripCompletedLog={() => {
+                  logReceipt(activeTrackingQuote, selectedPaymentRail.label[lang]);
+                }}
+                layout="desktop_pane"
+              />
+            ) : (
+              quotesFeedBlock
+            )}
+          </section>
+
+          {overlaysBlock}
+        </main>
+      ) : (
+        /* ================================================================
+           VIEW B: MOBILE FRAME DEMO (on Desktop) OR FULL-SCREEN MOBILE APP
+           ================================================================ */
+        <div className="flex-1 w-full flex flex-col items-center justify-center lg:py-6 lg:px-6">
+          <div className="relative w-full lg:w-[402px] h-[100dvh] lg:h-[780px] bg-[var(--bg-canvas)] lg:rounded-[34px] lg:border lg:border-[var(--border-strong)] lg:shadow-2xl overflow-hidden flex flex-col shrink-0">
+            {/* In-Frame Toast */}
+            {toastMsg && (
+              <div className="absolute top-16 left-4 right-4 z-50 px-3.5 py-2.5 rounded-xl bg-[var(--text-primary)] text-[var(--bg-surface)] text-xs font-medium flex items-center gap-2 shadow-lg animate-sheet">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span className="leading-snug">{toastMsg}</span>
+              </div>
+            )}
+
+            {activeTrackingQuote ? (
+              <LiveTrackingView
+                corridor={activeCorridor}
+                originLabel={effectiveOrigin}
+                destinationLabel={effectiveDestination}
+                quote={activeTrackingQuote}
+                backupQuote={activeBackupQuote}
+                cityId={cityId}
+                currency={currency}
+                lang={lang}
+                profile={profile}
+                weather={weather}
+                paymentRail={selectedPaymentRail}
+                autoRebook={autoRebook}
+                stage={dispatchStage}
+                onStageChange={setDispatchStage}
+                rebookingState={rebookingState}
+                rebookCountdown={rebookCountdown}
+                rebookTargetName={rebookTargetQuote?.provider.name[lang] ?? 'Joie EV'}
+                onTriggerDriverCancel={() => executeDriverCancellation(activeTrackingQuote)}
+                onExit={() => {
+                  if (rebookTimerRef.current) window.clearInterval(rebookTimerRef.current);
+                  setActiveTrackingQuote(null);
+                  setRebookingState('idle');
+                }}
+                onTripCompletedLog={() => {
+                  logReceipt(activeTrackingQuote, selectedPaymentRail.label[lang]);
+                }}
+                layout="mobile"
+              />
+            ) : (
+              <>
+                {/* Mobile Top App Bar */}
+                <header className="h-14 px-4 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] flex items-center justify-between gap-2 shrink-0 z-20">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-7 h-7 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center font-display font-extrabold text-xs shrink-0">
+                      RM
+                    </div>
+                    <span className="font-display font-bold text-base tracking-tight text-[var(--text-primary)] whitespace-nowrap">
+                      {t(lang, 'appName')}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCurrency((prev) =>
+                          prev === 'USD' ? cityConfig.nativeCurrency : 'USD'
+                        )
+                      }
+                      className={`min-h-[34px] px-2.5 rounded-lg text-xs font-mono-num font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                        isUsdLockActive
+                          ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent)]'
+                          : 'bg-[var(--bg-subtle)] border-transparent text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                      }`}
+                    >
+                      {currency}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setLang((prev) => (prev === 'en' ? 'zh-HK' : 'en'))}
+                      className="min-h-[34px] px-2.5 rounded-lg bg-[var(--bg-subtle)] hover:bg-[var(--border-subtle)] text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      {lang === 'en' ? '繁中' : 'EN'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSettingsOpen(true)}
+                      aria-label={t(lang, 'settingsTitle')}
+                      className="w-9 h-9 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                    >
+                      <Settings className="w-4 h-4" />
+                    </button>
+                  </div>
+                </header>
+
+                {/* Scrollable Mobile Feed */}
+                <main className="flex-1 overflow-y-auto thin-scroll">
+                  <CorridorMapSvg
+                    corridor={activeCorridor}
+                    originLabel={effectiveOrigin}
+                    destinationLabel={effectiveDestination}
+                    lang={lang}
+                    mode="compact"
+                    weather={weather}
+                  />
+                  <div className="border-b border-[var(--border-subtle)]">
+                    {routeControlsBlock}
+                  </div>
+                  {quotesFeedBlock}
+                </main>
+              </>
+            )}
+
+            {overlaysBlock}
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Floating Demo Controls Trigger (visible only on screens < 1024px) */}
+      {!isDesktopViewport && (
+        <button
+          type="button"
+          onClick={() => setScenarioDrawerOpen(true)}
+          className={`fixed bottom-4 right-4 z-30 min-h-[44px] px-4 rounded-full shadow-lg text-xs font-semibold inline-flex items-center gap-2 active:scale-95 transition-transform cursor-pointer ${
+            activeStressCount > 0
+              ? 'bg-amber-600 text-white'
+              : 'bg-[var(--text-primary)] text-[var(--bg-surface)]'
+          }`}
+        >
+          <Sliders className="w-4 h-4" />
+          <span>{t(lang, 'expandPanel')}</span>
+          {activeStressCount > 0 && (
+            <span className="font-mono-num">({activeStressCount})</span>
+          )}
+        </button>
+      )}
+
+      {/* On-Demand Slide-Over POC Scenario Control Panel Drawer (Desktop & Mobile) */}
+      {scenarioDrawerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-[2px]"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setScenarioDrawerOpen(false);
+          }}
+        >
+          <div className="w-[88%] max-w-[380px] h-full bg-[var(--bg-surface)] border-l border-[var(--border-subtle)] shadow-2xl flex flex-col">
+            <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Sliders className="w-4 h-4 text-[var(--accent)]" />
+                <span className="text-sm font-display font-bold text-[var(--text-primary)]">
+                  {t(lang, 'controlPanelTitle')}
+                </span>
+              </div>
               <button
                 type="button"
-                onClick={() => setMobileDrawerOpen(false)}
-                aria-label="Close scenario drawer"
-                className="w-10 h-10 -mr-2 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                onClick={() => setScenarioDrawerOpen(false)}
+                aria-label="Close demo controls"
+                className="w-9 h-9 -mr-1.5 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>

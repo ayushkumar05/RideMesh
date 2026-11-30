@@ -125,7 +125,9 @@ export const UI_STRINGS: Record<Language, Record<string, string>> = {
     shortcutDeepLink: 'Deep-Link Return Recovery',
     themeSection: '5. Quick Theme & Scheme',
     collapsePanel: 'Hide Controls',
-    expandPanel: 'Scenario Controls',
+    expandPanel: 'Demo Controls',
+    desktopDemo: 'Desktop Demo',
+    mobileDemo: 'Mobile Demo',
   },
   'zh-HK': {
     appName: 'RideMesh',
@@ -251,7 +253,9 @@ export const UI_STRINGS: Record<Language, Record<string, string>> = {
     shortcutDeepLink: '觸發深層連結返回補救',
     themeSection: '5. 快速切換主題與配色',
     collapsePanel: '收合控制台',
-    expandPanel: '情境控制台',
+    expandPanel: '示範控制台',
+    desktopDemo: '桌面版示範',
+    mobileDemo: '手機版示範',
   },
 };
 

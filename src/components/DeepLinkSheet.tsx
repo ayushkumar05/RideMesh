@@ -34,6 +34,7 @@ interface DeepLinkSheetProps {
   profile: ProfileMode;
   originLabel: string;
   destinationLabel: string;
+  presentation?: 'sheet' | 'dialog';
   onClose: () => void;
   onLogExternalReceipt: () => void;
   onBookNativeFallback: (nativeQuote: NormalizedQuote) => void;
@@ -50,6 +51,7 @@ export const DeepLinkSheet: React.FC<DeepLinkSheetProps> = ({
   profile,
   originLabel,
   destinationLabel,
+  presentation = 'sheet',
   onClose,
   onLogExternalReceipt,
   onBookNativeFallback,
@@ -67,6 +69,7 @@ export const DeepLinkSheet: React.FC<DeepLinkSheetProps> = ({
   const activeUrl = appNotInstalled ? webFallbackUrl : universalUrl;
   const priceText = formatQuoteRange(quote, cityId, currency);
   const isVpRequired = profile === 'corporate' && quote.corporatePolicy.status === 'vp_approval';
+  const isDialog = presentation === 'dialog';
 
   const handleCopy = () => {
     if (navigator.clipboard) {
@@ -77,16 +80,31 @@ export const DeepLinkSheet: React.FC<DeepLinkSheetProps> = ({
   };
 
   return (
-    <div className="absolute inset-0 z-40 flex flex-col justify-end bg-black/50 backdrop-blur-[2px]">
+    <div
+      className={
+        isDialog
+          ? 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px]'
+          : 'absolute inset-0 z-40 flex flex-col justify-end bg-black/50 backdrop-blur-[2px]'
+      }
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
-        className="w-full max-h-[88%] bg-[var(--bg-surface)] rounded-t-3xl border-t border-[var(--border-subtle)] flex flex-col animate-sheet shadow-2xl"
+        className={`w-full bg-[var(--bg-surface)] flex flex-col animate-sheet shadow-2xl overflow-hidden ${
+          isDialog
+            ? 'max-w-[480px] max-h-[88vh] rounded-2xl border border-[var(--border-strong)]'
+            : 'max-h-[88%] rounded-t-3xl border-t border-[var(--border-subtle)]'
+        }`}
         role="dialog"
         aria-modal="true"
         aria-label={t(lang, 'handoffTitle')}
       >
-        <div className="pt-3 pb-1 flex justify-center">
-          <div className="w-10 h-1 rounded-full bg-[var(--border-strong)]" />
-        </div>
+        {!isDialog && (
+          <div className="pt-3 pb-1 flex justify-center">
+            <div className="w-10 h-1 rounded-full bg-[var(--border-strong)]" />
+          </div>
+        )}
 
         {/* Header */}
         <div className="px-5 py-2.5 flex items-center justify-between border-b border-[var(--border-subtle)]">
