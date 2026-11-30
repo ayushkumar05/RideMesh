@@ -2,6 +2,9 @@ export type Language = 'en' | 'zh-HK';
 export type ThemeMode = 'light' | 'dark';
 export type ColorSchemeId = 'cobalt' | 'emerald' | 'amber' | 'slate';
 
+export type AppTab = 'home' | 'activity' | 'wallet' | 'account';
+export type AppScreen = 'tab' | 'search' | 'schedule' | 'quotes' | 'tracking';
+
 export type CityId = 'hk' | 'sg' | 'uk';
 export type CurrencyCode = 'HKD' | 'USD' | 'SGD' | 'GBP';
 
@@ -28,6 +31,52 @@ export type TaxiColorClass = 'red_urban' | 'green_nt' | 'blue_lantau' | 'black_c
 export interface LocalizedText {
   en: string;
   'zh-HK': string;
+}
+
+export interface CityLandmark {
+  id: string;
+  cityId: CityId;
+  name: LocalizedText;
+  shortName: LocalizedText;
+  district: LocalizedText;
+  region: 'hk_island' | 'kowloon' | 'new_territories' | 'lantau' | 'sg' | 'uk';
+  isAirport?: boolean;
+}
+
+export interface SavedPlace {
+  id: 'home' | 'work' | 'airport';
+  cityId: CityId;
+  label: LocalizedText;
+  address: LocalizedText;
+  landmarkId: string;
+}
+
+export interface FlightLookupInfo {
+  flightNumber: string;
+  cityId: CityId;
+  airline: string;
+  originAirport: string;
+  terminal: LocalizedText;
+  arrivalTime: string;
+  customsBufferMin: number;
+  corridorId: string;
+}
+
+export interface ScheduledRide {
+  id: string;
+  cityId: CityId;
+  corridorId: string;
+  originLabel: string;
+  destinationLabel: string;
+  stopLabel?: string;
+  dateLabel: string;
+  timeLabel: string;
+  flightNumber?: string;
+  terminalLabel?: string;
+  luggageCount: number;
+  preferredFleetName: string;
+  estimatedFare: string;
+  status: 'confirmed' | 'cancelled';
 }
 
 export interface RouteCorridor {
@@ -65,19 +114,19 @@ export interface ProviderDefinition {
   id: string;
   cityId: CityId;
   name: LocalizedText;
-  fleetTag?: LocalizedText; // e.g., "#001 Licensed Taxi Fleet"
+  fleetTag?: LocalizedText;
   vehicleLabel: LocalizedText;
   executionMode: ExecutionMode;
   pricingModel: PricingModel;
   taxiColorClass: TaxiColorClass;
   tiers: VehicleTierFilter[];
-  allowedZones?: CorridorZone[]; // strict geofence whitelist when specified
+  allowedZones?: CorridorZone[];
   excludedZones?: CorridorZone[];
-  latencyMs: number; // deterministic scatter-gather arrival time
+  latencyMs: number;
   baseFlagfall: number;
   perKmRate: number;
-  meteredSpreadPct?: number; // e.g. 0.11 for metered range
-  surgeSensitivity: number; // 0 for metered taxis, 1.0+ for private TNCs
+  meteredSpreadPct?: number;
+  surgeSensitivity: number;
   baseEtaMin: number;
   zeroCommission?: boolean;
   sponsoredParity?: boolean;
@@ -86,7 +135,7 @@ export interface ProviderDefinition {
   deepLinkWebFallback?: string;
   productId: string;
   accentHex: string;
-  badgeCode: string; // concise 2-letter monogram
+  badgeCode: string;
   isBackupEligible?: boolean;
 }
 
@@ -101,7 +150,7 @@ export interface NormalizedQuote {
   etaMin: number;
   fareMinLocal: number;
   fareMaxLocal: number;
-  sortFareLocal: number; // midpoint for metered, exact for upfront
+  sortFareLocal: number;
   surgeMultiplier: number;
   breakdown: TollBreakdownLine[];
   tollSummary: LocalizedText | null;
@@ -135,6 +184,9 @@ export interface AssignedDriver {
 
 export interface TripReceipt {
   id: string;
+  cityId?: CityId;
+  corridorId?: string;
+  dateLabel?: string;
   timestamp: string;
   providerName: string;
   routeLabel: string;
@@ -142,4 +194,6 @@ export interface TripReceipt {
   paymentLabel: string;
   executionMode: ExecutionMode;
   corporateExpensed: boolean;
+  distanceKm?: number;
+  tollNote?: string;
 }

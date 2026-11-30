@@ -1,6 +1,7 @@
-import { CITIES, PROVIDERS } from '../data/providers';
+import { CITIES, CORRIDORS, PROVIDERS } from '../data/providers';
 import type {
   CityId,
+  CityLandmark,
   CurrencyCode,
   FaultMode,
   NormalizedQuote,
@@ -12,6 +13,39 @@ import type {
   VehicleTierFilter,
   WeatherCondition,
 } from '../types/mobility';
+
+/**
+ * Resolves the authentic regional corridor & geofence zone from any pair of
+ * selected landmarks (ensuring HK Urban, Cross-Harbour, NT, and Lantau rules
+ * remain 100% accurate during custom Ride Search).
+ */
+export function resolveCorridorFromLandmarks(
+  cityId: CityId,
+  origin?: CityLandmark | null,
+  destination?: CityLandmark | null
+): RouteCorridor {
+  const cityCorridors = CORRIDORS.filter((c) => c.cityId === cityId);
+  const fallback = cityCorridors[0] ?? CORRIDORS[0];
+
+  if (cityId !== 'hk' || !origin || !destination) {
+    return fallback;
+  }
+
+  const regions = new Set([origin.region, destination.region]);
+  if (regions.has('lantau')) {
+    return CORRIDORS.find((c) => c.id === 'hk-hkia-tc') ?? fallback;
+  }
+  if (origin.region === 'new_territories' && destination.region === 'new_territories') {
+    return CORRIDORS.find((c) => c.id === 'hk-tm-tp') ?? fallback;
+  }
+  if (
+    (origin.region === 'hk_island' && destination.region !== 'hk_island') ||
+    (destination.region === 'hk_island' && origin.region !== 'hk_island')
+  ) {
+    return CORRIDORS.find((c) => c.id === 'hk-central-tst') ?? fallback;
+  }
+  return CORRIDORS.find((c) => c.id === 'hk-mk-kt') ?? fallback;
+}
 
 export interface AggregationContext {
   corridor: RouteCorridor;
